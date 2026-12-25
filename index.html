@@ -559,6 +559,9 @@ h1,.card h2,#mo.menu #mt{background-image:linear-gradient(90deg,#fff,var(--hl1) 
 (function(){
 const $=id=>document.getElementById(id);
 const NAMES=['Player 1','Player 2'];
+// Names are typed by players, so always pass them through esc() before putting them in HTML.
+const esc=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const cleanName=v=>String(v||'').trim().slice(0,14)||'Player';
 const SKIN=['#f0cfa8','#c99b78'];
 let S;
 let ai=false,snd=true,timers=[],noticeTimer=0,keysRps=null;
@@ -647,9 +650,9 @@ function render(){
   const overText=`${Math.floor(S.balls[b]/6)}.${S.balls[b]%6}/${S.maxOvers} ov`;
   $('sNeedL').textContent=T?'Match format':S.target==null?'Wickets left':'To win';
   $('sTarget').textContent=T?`${S.maxOvers} ov · ${S.maxWickets} wkts`:S.target==null?`${left} left`:`${Math.max(S.target-S.score,0)} runs`;
-  if(T){$('r0').innerHTML=`<em>${teamMode()?playerLabel(0):NAMES[0]}</em>`;$('r1').innerHTML=`<em>${teamMode()?playerLabel(1):NAMES[1]}</em>`}
-  else{$('r'+b).innerHTML=`<em style="color:var(--brass)">${playerLabel(b)} · Batter</em>`;
-  $('r'+bowl()).innerHTML=`<em>${playerLabel(bowl())} · Bowler</em>`}
+  if(T){$('r0').innerHTML=`<em>${esc(teamMode()?playerLabel(0):NAMES[0])}</em>`;$('r1').innerHTML=`<em>${esc(teamMode()?playerLabel(1):NAMES[1])}</em>`}
+  else{$('r'+b).innerHTML=`<em style="color:var(--brass)">${esc(playerLabel(b))} · Batter</em>`;
+  $('r'+bowl()).innerHTML=`<em>${esc(playerLabel(bowl()))} · Bowler</em>`}
   const normalLab=S.mode==='lobby'?'Start match':T?'Start toss':'Ready';
   const rd=readyInfo();
   $('go').textContent=(S.mode==='lobby'||T)?normalLab:rd.label;
@@ -732,7 +735,7 @@ function beginCuffSetup(){
   openCuffPicker(0,color=>{
     S.cuffs[0]=color;S.themeReady[0]=true;showHands(0,0,false);
     if(net.role==='solo')completeCuffSetup();
-    else if(!S.themeReady[1])modal('Cuff ready',`Waiting for ${NAMES[1]} to choose a cuff…`,[]);
+    else if(!S.themeReady[1])modal('Cuff ready',`Waiting for ${esc(NAMES[1])} to choose a cuff…`,[]);
   });
 }
 
@@ -957,11 +960,13 @@ function reveal(){
   render();
   finishBall();
 }
+const inningsDone=()=>{const b=bat();return (S.inn===2&&S.score>=S.target)||S.wickets[b]>=S.maxWickets||S.balls[b]>=S.maxOvers*6};
+// An over has just finished and the bowling side has someone else to bowl the next one.
+const needsNewBowler=()=>teamMode()&&S.balls[bat()]>0&&S.balls[bat()]%6===0&&teamPlayers(bowl()).length>1;
 function finishBall(){
-  const b=bat(),chased=S.inn===2&&S.score>=S.target,allOut=S.wickets[b]>=S.maxWickets,oversDone=S.balls[b]>=S.maxOvers*6;
-  if(chased||allOut||oversDone){S.state='over';render();showReviewStatus();timers.push(setTimeout(()=>endInnings(),1800))}
+  if(inningsDone()){S.state='over';render();showReviewStatus();timers.push(setTimeout(()=>endInnings(),1800))}
   else{
-    if(teamMode()&&S.balls[b]>0&&S.balls[b]%6===0&&teamPlayers(bowl()).length>1){beginStrategy('nextBowler',bowl(),'bowl');return}
+    if(needsNewBowler()){beginStrategy('nextBowler',bowl(),'bowl');return}
     S.state='idle';render();showReviewStatus();timers.push(setTimeout(()=>{if(S.state==='idle'&&Date.now()>=S.noticeUntil)startBall()},2200))
   }
 }
@@ -976,7 +981,7 @@ function finalizeOut(viaReview){
   if(teamMode()){const batters=teamPlayers(b);if(batters.length>1){const i=batters.findIndex(x=>x.id===S.activeBat);S.activeBat=batters[(i+1)%batters.length].id}}
   showImpact(bowl(),'OUT!','out');timers.push(setTimeout(()=>animateHand(bowl(),'out-pop'),100));
   appendBallLog(p.msg,'o');flash('out');if(viaReview)sfx('reviewLoss');if(viaReview)emit('ump','OUT — decision stands','bad');render();showReviewStatus();
-  if(teamMode()&&teamPlayers(b).length>1&&S.wickets[b]<S.maxWickets){beginStrategy('nextBatter',b,'bat');return}
+  if(teamMode()&&teamPlayers(b).length>1&&!inningsDone()){beginStrategy('nextBatter',b,'bat');return}
   finishBall();
 }
 function surviveReview(){
@@ -1081,7 +1086,7 @@ function maybePromptStrategy(){
   net.strategyModal=S.strategyId;
   const opening=q.phase==='openingWinner'||q.phase==='openingOpponent';
   const title=q.role==='bat'?(opening?'Choose opening batter':'Choose next batter'):(opening?'Choose opening bowler':'Choose next bowler');
-  const buttons=q.options.map(id=>{const p=S.players.find(x=>x.id===id);return [p.name,()=>{unmodal();answerStrategy(id)}]});
+  const buttons=q.options.map(id=>{const p=S.players.find(x=>x.id===id);return [p.name.replace(/\|/g,' '),()=>{unmodal();answerStrategy(id)}]});
   modal(title,'Captain’s call. If nobody picks within 20 seconds, the first option is chosen automatically.',buttons);
 }
 function answerStrategy(id){
@@ -1106,6 +1111,7 @@ function selectStrategy(id){
   }
   S.strategy=null;net.strategyModal='';
   if(q.phase==='openingOpponent'){beginMatchCountdown();return}
+  if(q.phase==='nextBatter'&&needsNewBowler()){beginStrategy('nextBowler',bowl(),'bowl');return}   // wicket on the last ball of an over
   S.state='idle';announce(`${q.role==='bat'?playerLabel(bat()):playerLabel(bowl())} is selected`,q.role==='bat'?'Ready for the next ball.':'New over, new bowler.',1200);render();showStrategyStatus();publishState();timers.push(setTimeout(()=>{if(S.state==='idle')startBall()},1400));
 }
 function showStrategyStatus(){
@@ -1363,9 +1369,9 @@ function scorecardRows(){
   if(teamMode())return [0,1].map(team=>teamPlayers(team).map((p,i)=>{
     const bat=(S.batting||{})[p.id],bowl=(S.figures||{})[p.id];
     const batText=bat&&bat.balls?`${bat.runs} (${bat.balls})`:'—';
-    return `<tr><td>${i===0?teamLabel(team):''}</td><td>${p.name}${p.captain?' ★':''}</td><td>${batText}</td><td>${fmtBowl(bowl)}</td></tr>`;
+    return `<tr><td>${i===0?esc(teamLabel(team)):''}</td><td>${esc(p.name)}${p.captain?' ★':''}</td><td>${batText}</td><td>${fmtBowl(bowl)}</td></tr>`;
   }).join('')).join('<tr class="sp"><td colspan="4"></td></tr>');
-  return [0,1].map(i=>{const bat=(S.batting||{})['side'+i],bowl=(S.figures||{})['side'+i];return `<tr><td>${NAMES[i]}</td><td>${NAMES[i]}</td><td>${bat&&bat.balls?`${bat.runs} (${bat.balls})`:'—'}</td><td>${fmtBowl(bowl)}</td></tr>`}).join('');
+  return [0,1].map(i=>{const bat=(S.batting||{})['side'+i],bowl=(S.figures||{})['side'+i];return `<tr><td>${esc(NAMES[i])}</td><td>${esc(NAMES[i])}</td><td>${bat&&bat.balls?`${bat.runs} (${bat.balls})`:'—'}</td><td>${fmtBowl(bowl)}</td></tr>`}).join('');
 }
 
 function showResults(){
@@ -1520,7 +1526,7 @@ function press(p,n){
   // The selection class is never synchronised: only this player sees it.
   document.querySelectorAll('#k'+p+' button').forEach((b,i)=>b.classList.toggle('sel',i===n));
   const l=$('l'+p);l.textContent='Locked in';l.className='lock on';
-  if(p===1||net.role==='player')send({t:'pick',n,team:p});else lock(0,n);
+  if(net.role==='host')lock(p,n);else send({t:'pick',n,team:p});   // the host applies its own pick, whichever side it is on
 }
 // ---- Ready flow: the batter and the bowler each press "Ready"; the ball starts when both are ready. ----
 function mySide(){ // the side (0/1) this device acts for in the next ball; batter first when it controls both
@@ -1572,14 +1578,13 @@ function again(){
 function tossView(show,title){
   const mine=canChooseToss();
   $('tossT').textContent=title?'🪙 '+title:'';
-  const esc=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const captain=teamMode()?captainFor(S.tw)?.name:NAMES[S.tw];
   $('tossSub').innerHTML=mine?'Choose whether your team bats or bowls.':(net.role==='solo'?'The AI is thinking':`${esc(captain||NAMES[S.tw])} is choosing whether ${esc(NAMES[S.tw])} bats or bowls`)+'<span class="dots3"><i></i><i></i><i></i></span>';
   $('tossBtns').style.display=mine?'flex':'none';
   $('tossOv').classList.toggle('show',show);
 }
 function menu(){
-  modal('Hand Cricket',`<div class="menu-hero"><span class="mh l">${hand(0,SKIN[0],'#15191f')}</span><span class="mh r">${hand(5,SKIN[1],'#15191f')}</span></div><div class="menu-tag">Rock-paper-scissors rules. Cricket glory.</div>`,[
+  modal('Hand Cricket',`<div class="menu-hero"><span class="mh l">${hand(0,SKIN[0],'#15191f')}</span><span class="mh r">${hand(5,SKIN[1],'#15191f')}</span></div><div class="menu-tag">Let's Make Those Fists Talk with Hand Cricket!</div>`,[
     ['🤖  Play vs AI|Warm up solo against the computer',()=>{unmodal();ai=true;net.role='solo';applyRole();askName(0,()=>askMatchSetup(()=>{setName(1,'🤖 AI');beginCuffSetup()}))}],
     ['🌐  Create an online room|Host a match and invite your friends',()=>{unmodal();ai=false;askName(0,()=>askMatchSetup(host,true))}],
     ['🔗  Join with a room code|Got a code? Jump straight in',joinUI]]);
@@ -1618,7 +1623,6 @@ function setTeamLook(t,i){
 }
 function showLobby(){
   if(!teamMode()||S.mode!=='lobby'){$('lobbyOv').classList.remove('show');net.lobbySig='';return}
-  const esc=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const set=S.cuffSet||[false,false],mine=localPlayer(),conn=S.connected||{},host=net.role==='host';
   const ink=t=>set[t]?S.cuffs[t]:'#c7d0ff';
   const chip=(p,t)=>`<div class="pl${p.id===net.uid?' me':''}${p.ready?' rdy':''}"><span class="av" style="--ac:${t==null?'#7d8bd8':ink(t)}">${esc((p.name||'?').trim().charAt(0).toUpperCase())}</span><span class="pn">${esc(p.name)}${p.id===net.uid?' <em>(you)</em>':''}</span>${p.captain?'<span title="Captain">👑</span>':''}${p.team!=null?(p.ready?'<span class="rk">✓ Ready</span>':'<span class="rk wait">Not ready</span>'):''}${conn[p.id]?'':'<span class="rk wait">reconnecting…</span>'}</div>`;
@@ -1663,7 +1667,7 @@ function receiveGuestAction(m){
   if(!m||!m.id||m.id===net.lastAction)return;
   net.lastAction=m.id;
   if(teamMode()){
-    if(m.t==='join'&&S.mode==='lobby'&&m.uid&&!S.players.some(p=>p.id===m.uid)&&S.players.length<4){S.players.push({id:m.uid,name:m.name||'Player',team:null,captain:false})}
+    if(m.t==='join'&&S.mode==='lobby'&&m.uid&&!S.players.some(p=>p.id===m.uid)&&S.players.length<4){S.players.push({id:m.uid,name:cleanName(m.name),team:null,captain:false})}
     else if(m.t==='team'&&S.mode==='lobby'){const p=S.players.find(x=>x.id===m.uid);if(p&&p.id!==S.players[0].id&&p.team!==m.team&&teamPlayers(m.team).length<2)moveToTeam(p,m.team)}
     else if(m.t==='react'&&['👏','😂','🔥'].includes(m.e))emit('react',m.e);
     else if(m.t==='ready'&&S.mode==='lobby'){const p=S.players.find(x=>x.id===m.uid);if(p&&p.team!=null)p.ready=!!m.value}
@@ -1677,7 +1681,7 @@ function receiveGuestAction(m){
     showLobby();return;
   }
   if(m.t==='arrived'){net.guestConnected=true;showWait()}
-  else if(m.t==='name'){net.gname=m.name;setName(1,m.name);unmodal();beginCuffSetup()}
+  else if(m.t==='name'){net.gname=cleanName(m.name);setName(1,net.gname);unmodal();beginCuffSetup()}
   else if(m.t==='theme'){S.cuffs[1]=m.color;S.themeReady[1]=true;showHands(0,0,false);completeCuffSetup()}
   else if(m.t==='pick')lock(1,m.n);
   else if(m.t==='review')handleReview(m.decision);
@@ -1722,7 +1726,7 @@ async function join(code){
 function snap(){
   const g=id=>$(id).innerHTML;
   const fx=p=>({text:$('fx'+p).textContent,cls:$('fx'+p).className});
-  return {S:{inn:S.inn,score:S.score,target:S.target,state:S.state,mode:S.mode,first:S.first,tw:S.tw,tossChoice:S.tossChoice,matchStartAt:S.matchStartAt,bk:S.bk,pick:S.pick,balls:S.balls,runs:S.runs,wickets:S.wickets,reviews:S.reviews,maxOvers:S.maxOvers,maxWickets:S.maxWickets,reviewing:S.reviewing,reviewId:S.reviewId,reviewTok:S.reviewTok,pendingOut:S.pendingOut,reviewDeadline:S.reviewDeadline,noticeId:S.noticeId,noticeTitle:S.noticeTitle,noticeDetail:S.noticeDetail,noticeUntil:S.noticeUntil,resultPhase:S.resultPhase,resultTitle:S.resultTitle,resultDetail:S.resultDetail,players:S.players,connected:S.connected,activeBat:S.activeBat,activeBowl:S.activeBowl,figures:S.figures,batting:S.batting,strategy:S.strategy,strategyId:S.strategyId,syncRevision:S.syncRevision,intro:S.intro,tossStarted:S.tossStarted,cuffs:S.cuffs,cuffSet:S.cuffSet,dots:S.dots,evId:S.evId,evq:S.evq,themeReady:S.themeReady,themePrompt:S.themePrompt},names:NAMES,guestReady:true,count:$('count').textContent,h0:g('h0'),h1:g('h1'),n0:$('n0').textContent,n1:$('n1').textContent,fx:[fx(0),fx(1)],log:g('log'),tossShow:$('tossOv').classList.contains('show'),ovShow:$('ov').classList.contains('show'),wt:$('wt').textContent,ws:$('ws').textContent,tb:g('tb'),rx:g('rx')};
+  return {S:{ready:S.ready,inn:S.inn,score:S.score,target:S.target,state:S.state,mode:S.mode,first:S.first,tw:S.tw,tossChoice:S.tossChoice,matchStartAt:S.matchStartAt,bk:S.bk,pick:S.pick,balls:S.balls,runs:S.runs,wickets:S.wickets,reviews:S.reviews,maxOvers:S.maxOvers,maxWickets:S.maxWickets,reviewing:S.reviewing,reviewId:S.reviewId,reviewTok:S.reviewTok,pendingOut:S.pendingOut,reviewDeadline:S.reviewDeadline,noticeId:S.noticeId,noticeTitle:S.noticeTitle,noticeDetail:S.noticeDetail,noticeUntil:S.noticeUntil,resultPhase:S.resultPhase,resultTitle:S.resultTitle,resultDetail:S.resultDetail,players:S.players,connected:S.connected,activeBat:S.activeBat,activeBowl:S.activeBowl,figures:S.figures,batting:S.batting,strategy:S.strategy,strategyId:S.strategyId,syncRevision:S.syncRevision,intro:S.intro,tossStarted:S.tossStarted,cuffs:S.cuffs,cuffSet:S.cuffSet,dots:S.dots,evId:S.evId,evq:S.evq,themeReady:S.themeReady,themePrompt:S.themePrompt},names:NAMES,guestReady:true,count:$('count').textContent,h0:g('h0'),h1:g('h1'),n0:$('n0').textContent,n1:$('n1').textContent,fx:[fx(0),fx(1)],log:g('log'),tossShow:$('tossOv').classList.contains('show'),ovShow:$('ov').classList.contains('show'),wt:$('wt').textContent,ws:$('ws').textContent,tb:g('tb'),rx:g('rx')};
 }
 function publishState(){
   if(net.role!=='host'||!net.room)return;
@@ -1770,9 +1774,9 @@ function apply(d){
   if(mc)buildKeys();
   applyRole();showLobby();
   if(nb){
-    clearSel();$('l1').textContent='Choose now';$('l1').className='lock';
+    clearSel();['l0','l1'].forEach(k=>{$(k).textContent='Choose now';$(k).className='lock'});
     const bar=$('bar');bar.classList.remove('run');void bar.offsetWidth;bar.classList.add('run');
-  }else if(S.state!=='pick'&&$('l1').textContent==='Choose now'){$('l1').textContent='Waiting'}
+  }else if(S.state!=='pick')['l0','l1'].forEach(k=>{if($(k).textContent==='Choose now')$(k).textContent='Waiting'});
   render();
   showTossIntro(d.S.intro||0);
   if(net.wait&&d.guestReady){net.wait=false;unmodal()}
@@ -1785,7 +1789,7 @@ function apply(d){
     openCuffPicker(1,color=>{
       net.cuffPickerOpen=false;net.cuffPicked=true;S.cuffs[1]=color;showHands(0,0,false);
       send({t:'theme',color});
-      modal('Cuff ready',`Waiting for ${NAMES[0]} to start the toss…`,[]);
+      modal('Cuff ready',`Waiting for ${esc(NAMES[0])} to start the toss…`,[]);
     });
   }
   if(!S.themePrompt&&net.role==='guest'&&net.cuffPicked)unmodal();
@@ -1853,7 +1857,6 @@ function sendReact(e){
 document.querySelectorAll('#reacts button').forEach(b=>b.addEventListener('click',()=>sendReact(b.dataset.e)));
 // Player of the match + run worm, built once when the match ends.
 function resultExtras(tie,w){
-  const esc=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const tcol=t=>(S.cuffSet&&S.cuffSet[t]&&S.cuffs[t]&&S.cuffs[t]!=='#15191f')?S.cuffs[t]:(t?'#5ab0ff':'#ff9a5c');
   const rows=[],add=(key,name,team)=>{const b=(S.batting||{})[key],f=(S.figures||{})[key],runs=b?b.runs:0,wk=f?f.wickets:0;rows.push({name,team,runs,balls:b?b.balls:0,wk,pts:runs+wk*18+(b&&!b.out&&b.balls?3:0)})};
   if(teamMode())(S.players||[]).forEach(p=>{if(p.team!=null)add(p.id,p.name,p.team)});else[0,1].forEach(i=>add('side'+i,NAMES[i],i));
