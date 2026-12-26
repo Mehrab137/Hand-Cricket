@@ -790,12 +790,12 @@ const HIT=.45;   // seconds: the moment the two hands clash, so sounds land on t
    peak:  seconds into the file where the impact happens, so it lines up with the hand clash
    max:   cut a long file after this many seconds (with a fade-out)   vary: false = no pitch variation */
 const SOUND_FILES={
-  bat:     {files:['sounds/bat.mp3'],      vol:1,   peak:0, vary:true },   // runs 1-3: ball off the bat
+  bat:     {files:['sounds/bat.mp3','sounds/bat-2.mp3','sounds/bat-3.mp3'], vol:1,   peak:0, vary:true },   // runs 1-3: ball off the bat
   batBig:  {files:['sounds/bat-big.mp3'],  vol:1,   peak:0, vary:true },   // 4, 5 and 6: a bigger hit
   stumps:  {files:['sounds/stumps.mp3'],   vol:1,   peak:0, vary:true },   // wicket: ball hits the stumps
   catch:   {files:['sounds/catch.mp3'],    vol:1,   peak:0, vary:false, max:2.5},  // caught out: the appeal
-  cheer:   {files:['sounds/cheer.mp3'],    vol:.8,  peak:0, vary:false, max:3  },  // fours, sixes, double fist
-  applause:{files:['sounds/applause.mp3'], vol:.8,  peak:0, vary:false, max:2.5}   // 50 / 100 milestones
+  cheer:   {files:['sounds/cheer.mp3','sounds/cheer-2.mp3','sounds/cheer-3.mp3'], vol:.8,  peak:0, vary:false, max:3.4},  // fours, sixes, double fist
+  applause:{files:['sounds/applause.mp3'], vol:.8,  peak:0, vary:false, max:3.1}   // 50 / 100 milestones
 };
 const SAMPLES={};
 async function loadSamples(){
@@ -1254,7 +1254,7 @@ function openHelp(){
   if(!$('helpGrid').dataset.b){
     const lab=['Fist','Index finger','Two fingers','Three fingers','Four, thumb tucked','Open palm','Thumb only'];
     $('helpGrid').innerHTML=lab.map((l,n)=>`<div class="hg">${hand(n,SKIN[0],'#15191f')}<b>${n}</b><small>${l}</small></div>`).join('');
-    $('helpRules').innerHTML=`<p><b>Out:</b> both show the same number, fists included.</p><p><b>Fist steal:</b> a batter showing 0 (fist) against a bowler’s N scores N runs.</p><p><b>Runs:</b> otherwise the batter scores the number they show.</p><p><b>Timer:</b> 3 seconds a ball. If you don’t pick, a random number is chosen.</p><p><b>Review:</b> each side gets one. When a batter is out, win rock, paper, scissors to stay in.</p><p><b>Winning:</b> the chasing team wins the moment it reaches the target. </p>`;
+    $('helpRules').innerHTML=`<p><b>Out:</b> both show the same number, fists included.</p><p><b>Fist steal:</b> a batter showing 0 (fist) against a bowler’s N scores N runs.</p><p><b>Runs:</b> otherwise the batter scores the number they show.</p><p><b>Timer:</b> 3 seconds a ball. If you don’t pick, a random number is chosen.</p><p><b>Review:</b> each side gets one. When a batter is out, win rock, paper, scissors to stay in.</p><p><b>Winning:</b> the chasing team wins the moment it reaches the target. </p><p><b>Sound credits:</b> crowd cheers by OroborosNZ, bat by GH0STY_XD and applause by kyles, all on freesound.org.</p>`;
     $('helpGrid').dataset.b=1;
   }
   loadSamples();refreshSoundCheck();
