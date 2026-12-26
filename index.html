@@ -1093,7 +1093,7 @@ function answerStrategy(id){
   // Close only this captain prompt. The versioned state broadcast below tells
   // every other device exactly which screen should replace it.
   net.strategyModal='';
-  if(net.role==='host')selectStrategy(id);else send({t:'strategy',id})
+  if(net.role==='host')selectStrategy(id);else send({t:'strategy',choice:id})
 }
 function selectStrategy(id){
   const q=S.strategy;if(!q||!q.options.includes(id))return;
@@ -1674,7 +1674,7 @@ function receiveGuestAction(m){
     else if(m.t==='color'&&S.mode==='lobby'&&(m.team===0||m.team===1)&&m.uid===captainFor(m.team)?.id)setTeamLook(m.team,m.color);
     else if(m.t==='pick'&&m.uid===(S.mode==='review'?captainFor(m.team)?.id:activeIdFor(m.team)))lock(m.team,m.n);
     else if(m.t==='review'&&m.uid===activeIdFor(S.reviewing))handleReview(m.decision);
-    else if(m.t==='strategy'&&S.strategy&&m.uid===captainFor(S.strategy.team)?.id&&S.strategy.options.includes(m.id))selectStrategy(m.id);
+    else if(m.t==='strategy'&&S.strategy&&m.uid===captainFor(S.strategy.team)?.id&&S.strategy.options.includes(m.choice))selectStrategy(m.choice);
     else if(m.t==='go'){if(S.mode==='toss'){if(m.uid===activeIdFor(bowl())&&(S.state==='idle'||S.state==='break')&&Date.now()>=S.noticeUntil){timers.forEach(clearTimeout);timers=[];startBall()}}else{const sd=[bat(),bowl()].find(t=>activeIdFor(t)===m.uid);if(sd!==undefined)markReady(sd)}}
     else if(m.t==='choose'&&m.uid===captainFor(S.tw)?.id)choose(m.c);
     else if(m.t==='again')again();
@@ -1711,22 +1711,22 @@ async function host(){
 async function join(code){
   try{
     await ensureAuth();
-    const room=fbDb.ref('rooms/'+code),current=(await room.once('value')).val();
-    if(!current)throw new Error('No active room found with that code. Ask your friend to create a new room.');
-    const roster=current.state?.S?.players||[],known=roster.some(p=>p.id===fbAuth.currentUser.uid);
+    const room=fbDb.ref('rooms/'+code),hostId=(await room.child('hostId').once('value')).val();
+    if(!hostId)throw new Error('No active room found with that code. Ask your friend to create a new room.');
+    const state=(await room.child('state').once('value')).val(),roster=state?.S?.players||[],known=roster.some(p=>p.id===fbAuth.currentUser.uid);
     if(roster.length>=4&&!known)throw new Error('That room is full.');
     net.role='player';net.uid=fbAuth.currentUser.uid;net.code=code;net.room=room;net.wait=false;applyRole();
-    let sawState=!!current.state;
+    let sawState=!!state;
     room.child('state').on('value',s=>{const d=s.val();if(d){sawState=true;apply(d)}else if(sawState)roomEnded()});
     markPresent();
     if(known){unmodal();return}
     askName(1,()=>{unmodal();send({t:'join',name:NAMES[1]})});
   }catch(e){fail(e)}
 }
-function snap(){
+function snap(){   // picks stay on the host until the reveal, so nobody can read them early
   const g=id=>$(id).innerHTML;
   const fx=p=>({text:$('fx'+p).textContent,cls:$('fx'+p).className});
-  return {S:{ready:S.ready,inn:S.inn,score:S.score,target:S.target,state:S.state,mode:S.mode,first:S.first,tw:S.tw,tossChoice:S.tossChoice,matchStartAt:S.matchStartAt,bk:S.bk,pick:S.pick,balls:S.balls,runs:S.runs,wickets:S.wickets,reviews:S.reviews,maxOvers:S.maxOvers,maxWickets:S.maxWickets,reviewing:S.reviewing,reviewId:S.reviewId,reviewTok:S.reviewTok,pendingOut:S.pendingOut,reviewDeadline:S.reviewDeadline,noticeId:S.noticeId,noticeTitle:S.noticeTitle,noticeDetail:S.noticeDetail,noticeUntil:S.noticeUntil,resultPhase:S.resultPhase,resultTitle:S.resultTitle,resultDetail:S.resultDetail,players:S.players,connected:S.connected,activeBat:S.activeBat,activeBowl:S.activeBowl,figures:S.figures,batting:S.batting,strategy:S.strategy,strategyId:S.strategyId,syncRevision:S.syncRevision,intro:S.intro,tossStarted:S.tossStarted,cuffs:S.cuffs,cuffSet:S.cuffSet,dots:S.dots,evId:S.evId,evq:S.evq,themeReady:S.themeReady,themePrompt:S.themePrompt},names:NAMES,guestReady:true,count:$('count').textContent,h0:g('h0'),h1:g('h1'),n0:$('n0').textContent,n1:$('n1').textContent,fx:[fx(0),fx(1)],log:g('log'),tossShow:$('tossOv').classList.contains('show'),ovShow:$('ov').classList.contains('show'),wt:$('wt').textContent,ws:$('ws').textContent,tb:g('tb'),rx:g('rx')};
+  return {S:{ready:S.ready,inn:S.inn,score:S.score,target:S.target,state:S.state,mode:S.mode,first:S.first,tw:S.tw,tossChoice:S.tossChoice,matchStartAt:S.matchStartAt,bk:S.bk,pick:S.state==='pick'?[null,null]:S.pick,balls:S.balls,runs:S.runs,wickets:S.wickets,reviews:S.reviews,maxOvers:S.maxOvers,maxWickets:S.maxWickets,reviewing:S.reviewing,reviewId:S.reviewId,reviewTok:S.reviewTok,pendingOut:S.pendingOut,reviewDeadline:S.reviewDeadline,noticeId:S.noticeId,noticeTitle:S.noticeTitle,noticeDetail:S.noticeDetail,noticeUntil:S.noticeUntil,resultPhase:S.resultPhase,resultTitle:S.resultTitle,resultDetail:S.resultDetail,players:S.players,connected:S.connected,activeBat:S.activeBat,activeBowl:S.activeBowl,figures:S.figures,batting:S.batting,strategy:S.strategy,strategyId:S.strategyId,syncRevision:S.syncRevision,intro:S.intro,tossStarted:S.tossStarted,cuffs:S.cuffs,cuffSet:S.cuffSet,dots:S.dots,evId:S.evId,evq:S.evq,themeReady:S.themeReady,themePrompt:S.themePrompt},names:NAMES,guestReady:true,count:$('count').textContent,h0:g('h0'),h1:g('h1'),n0:$('n0').textContent,n1:$('n1').textContent,fx:[fx(0),fx(1)],log:g('log'),tossShow:$('tossOv').classList.contains('show'),ovShow:$('ov').classList.contains('show'),wt:$('wt').textContent,ws:$('ws').textContent,tb:g('tb'),rx:g('rx')};
 }
 function publishState(){
   if(net.role!=='host'||!net.room)return;
