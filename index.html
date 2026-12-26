@@ -652,7 +652,7 @@ function showHands(a,b,anim,cls){
 }
 function animateHand(p,cls){
   const h=$('h'+p).firstChild;if(!h)return;
-  h.classList.remove(cls);void h.offsetWidth;h.classList.add(cls);
+  h.classList.remove(cls,'clash-l','clash-r');void h.offsetWidth;h.classList.add(cls);   // drop the fly-in, or it plays again when this one ends
   timers.push(setTimeout(()=>h.classList.remove(cls),900));
 }
 function clearImpacts(){[0,1].forEach(p=>{$('fx'+p).textContent='';$('fx'+p).className='impact'})}
@@ -902,7 +902,7 @@ function reveal(){
     if(net.role!=='guest')timers.push(setTimeout(()=>{if(S.state==='reviewOffer'&&Date.now()>=S.reviewDeadline)handleReview('decline')},3100));
     render();showReviewStatus();maybePromptReview();return;
   }
-  timers.push(setTimeout(()=>{if(S.state!=='pick')$('count').textContent=runs?'+'+runs:'0'},650));timers.push(setTimeout(()=>animateHand(bat(),'score-pop'),100));
+  timers.push(setTimeout(()=>{if(S.state!=='pick')$('count').textContent=runs?'+'+runs:'0'},650));timers.push(setTimeout(()=>animateHand(bat(),'score-pop'),850));   // after the hands have landed
   S.score+=runs;S.runs[bat()]=S.score;S.balls[bat()]++;addBatting(runs);addBowlerFigure(runs);pushDot(String(runs));checkMilestones(runs);
   note(msg,cls,{ball:ballNo(S.balls[bat()]),res:runs,vs:`${B} v ${W}`});
   flash(runs>=6?'six':runs>=4?'big':'');if(runs)emit('run',String(runs),String(bat()));
@@ -939,7 +939,8 @@ const REVIEW_Q='You’re out. Use your review?';
 function maybePromptReview(){
   if(S.state!=='reviewOffer'||net.seenReviewTok===S.reviewTok)return;
   const b=S.reviewing;net.seenReviewTok=S.reviewTok;
-  if(ai&&b===1){timers.push(setTimeout(()=>handleReview(Math.random()<.7?'use':'decline'),900));return}
+  // The AI always uses its one review. handleReview turns this into a plain out when it has none left.
+  if(ai&&b===1){timers.push(setTimeout(()=>handleReview('use'),900));return}
   if(!online()||canControlSide(b)){
     const left=S.reviews[b];
     if(!left){timers.push(setTimeout(()=>{if(S.state==='reviewOffer')answerReview('decline')},1700));return}   // nothing to decide, so no popup
@@ -965,7 +966,7 @@ function handleReview(decision){
   if(S.state!=='reviewOffer')return;
   if(Date.now()>=S.reviewDeadline||decision!=='use'||S.reviews[S.reviewing]<1){finalizeOut();return}
   S.reviews[S.reviewing]=0;S.state='reviewIntro';   // short explainer first, then the rock-paper-scissors round
-  announce('Off to the third umpire','Captains play rock, paper, scissors. If the batting side wins, it’s not out.',2600);
+  announce(`${S.pendingOut.batterName} wants a review`,'Captains play rock, paper, scissors. If the batting side wins, it’s not out.',2600);
   render();showReviewStatus();
   timers.push(setTimeout(()=>{if(S.state==='reviewIntro')beginReviewRPS()},2700));
 }
